@@ -1,0 +1,13 @@
+node_modules/
+.next/
+.vercel/
+.env*
+!.env.example
+.local/
+*.log
+*.xlsx
+*.csv
+*.zip
+*.tsbuildinfo
+next-env.d.ts
+Acceso_G22.txt
