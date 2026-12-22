@@ -1354,7 +1354,6 @@ export default function Page() {
     [msg, M] = state(""),
     [busy, W] = state(false),
     [show, V] = state(false),
-    [origin, O] = state("Excel"),
     [loading, L] = state(true);
   useEffect(() => {
     fetch("/api", { cache: "no-store" })
@@ -1413,14 +1412,11 @@ export default function Page() {
       else if (action === "salir") {
         B(null);
         go(0);
-        O("Excel");
       } else {
         B(await res.json());
         if (action.startsWith("registrar")) {
-          O("Combinado");
-          M("Respuesta guardada. Se activó la vista combinada.");
+          M("Respuesta guardada.");
         } else if (file) {
-          O("Excel");
           M("Importación completada. Revise el detalle de validación.");
         } else go(0);
       }
@@ -1496,29 +1492,13 @@ export default function Page() {
         </section>
       </main>
     );
-  const base = (k: Tipo): Row[] =>
-    db[k].rows.filter(
-      (r: Row) =>
-        origin === "Combinado" || (origin === "Formularios") === !!r.manual,
-    );
-  const t = base("T"),
-    e = base("E");
+  const t = db.T.rows,
+    e = db.E.rows;
+  const origin = [...t, ...e].some((r: Row) => r.manual)
+    ? "Combinado"
+    : "Excel";
   const corte = (["T", "E"] as Tipo[])
-    .map(
-      (k) =>
-        label[k] +
-        " · " +
-        base(k).length +
-        " · " +
-        (origin === "Formularios"
-          ? "Registro manual"
-          : db[k].version || "sin Excel") +
-        " · " +
-        (origin === "Formularios" ? "" : date(db[k].fecha)) +
-        (origin === "Excel"
-          ? ""
-          : " · Capturas " + db[k].rows.filter((r: Row) => r.manual).length),
-    )
+    .map((k) => label[k] + " · " + db[k].rows.length + " respuestas")
     .join("   |   ");
   function exportar(format: string) {
     let out: string[][] = [
@@ -1599,14 +1579,6 @@ export default function Page() {
             <p>{desc[page]}</p>
           </div>
           <div className="flex">
-            {page !== 1 && page !== 9 && (
-              <Select
-                name="Fuente"
-                options={["Excel", "Formularios", "Combinado"]}
-                value={origin}
-                onChange={O}
-              />
-            )}
             {page >= 2 && page <= 8 && (
               <>
                 <button onClick={() => exportar("csv")}>CSV</button>
@@ -1629,11 +1601,7 @@ export default function Page() {
             {msg}
           </p>
         )}
-        {page !== 1 && page !== 9 && (
-          <p className="corte">
-            {origin} · {corte}
-          </p>
-        )}
+        {page !== 1 && page !== 9 && <p className="corte">{corte}</p>}
         <section id="contenido" key={page + origin}>
           {page === 0 && (
             <>
@@ -1738,45 +1706,49 @@ export default function Page() {
                   </article>
                 ))}
               </div>
-              <article>
-                <h3>Padrón empresarial · Grupo 22</h3>
-                <p>
-                  Coincidencias por nombre en el Excel de empleadores. Una
-                  coincidencia no acredita quién realizó el contacto.
-                </p>
-                {db.E.rows.some(
-                  (r: Row) => !r.manual && r.codigoGrupo === undefined,
-                ) ? (
-                  <p className="aviso">
-                    Vuelva a cargar el Excel de empleadores para comparar los
-                    nombres.
+              {db.E.rows.some(
+                (r: Row) => !r.manual && r.codigoGrupo !== undefined,
+              ) && (
+                <article>
+                  <h3>Padrón empresarial · Grupo 22</h3>
+                  <p>
+                    Coincidencias por nombre en el Excel de empleadores. Una
+                    coincidencia no acredita quién realizó el contacto.
                   </p>
-                ) : (
-                  <Tabla
-                    cols={[
-                      "Código",
-                      "Empresa",
-                      "Área o cargo",
-                      "Filas coincidentes",
-                      "Sector declarado",
-                      "Tamaño declarado",
-                    ]}
-                    rows={padron.map(([k, n, r]) => {
-                      const matches = db.E.rows.filter(
-                        (x: Row) => x.codigoGrupo === k,
-                      );
-                      return [
-                        k,
-                        n,
-                        r,
-                        db.E.version ? matches.length : "—",
-                        matches.map((x: Row) => x.sector).join(" / ") || "—",
-                        matches.map((x: Row) => x.tamano).join(" / ") || "—",
-                      ];
-                    })}
-                  />
-                )}
-              </article>
+                  {db.E.rows.some(
+                    (r: Row) => !r.manual && r.codigoGrupo === undefined,
+                  ) ? (
+                    <p className="aviso">
+                      Vuelva a cargar el Excel de empleadores para comparar los
+                      nombres.
+                    </p>
+                  ) : (
+                    <Tabla
+                      cols={[
+                        "Código",
+                        "Empresa",
+                        "Área o cargo",
+                        "Filas coincidentes",
+                        "Sector declarado",
+                        "Tamaño declarado",
+                      ]}
+                      rows={padron.map(([k, n, r]) => {
+                        const matches = db.E.rows.filter(
+                          (x: Row) => x.codigoGrupo === k,
+                        );
+                        return [
+                          k,
+                          n,
+                          r,
+                          db.E.version ? matches.length : "—",
+                          matches.map((x: Row) => x.sector).join(" / ") || "—",
+                          matches.map((x: Row) => x.tamano).join(" / ") || "—",
+                        ];
+                      })}
+                    />
+                  )}
+                </article>
+              )}
               <article>
                 <h3>Historial de operaciones</h3>
                 <Tabla
@@ -1811,11 +1783,8 @@ export default function Page() {
             (page === 3 && !e.length) ||
             (page === 6 && !t.length) ? (
               <article>
-                <h3>Faltan respuestas en esta fuente</h3>
-                <p>
-                  Elija otra fuente o incorpore datos desde su archivo o
-                  formulario.
-                </p>
+                <h3>Faltan respuestas</h3>
+                <p>Incorpore datos desde su archivo o formulario.</p>
                 <button onClick={() => go(origin === "Excel" ? 1 : 9)}>
                   Agregar respuestas
                 </button>
@@ -1852,12 +1821,12 @@ export default function Page() {
                       {(["T", "E"] as Tipo[]).map((k) => (
                         <div key={k} className="flex">
                           <b>
-                            {label[k]} · {base(k).length}
+                            {label[k]} · {db[k].rows.length}
                           </b>
                           {["csv", "xlsx"].map((format) => (
                             <button
                               key={format}
-                              disabled={!base(k).length || busy}
+                              disabled={!db[k].rows.length || busy}
                               onClick={() =>
                                 send("detalle&tipo=" + k, {
                                   fuente: origin,
